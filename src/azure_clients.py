@@ -21,11 +21,11 @@ def get_openai_client():
     )
 
 
-def get_search_client():
+def get_search_client(index_name=None):
     return SearchClient(
         endpoint=config.AZURE_SEARCH_ENDPOINT,
-        index_name=config.AZURE_SEARCH_INDEX_NAME,
-        credential=credential,                    # key ki jagah identity
+        index_name=index_name or config.AZURE_SEARCH_INDEX_NAME,   # naam na do to HR index
+        credential=credential,
     )
 
 
