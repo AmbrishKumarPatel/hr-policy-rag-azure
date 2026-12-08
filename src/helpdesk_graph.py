@@ -8,6 +8,7 @@ import config
 from azure_clients import token_provider
 from helpdesk_tools import TOOLS
 from rag import MAX_QUESTION_LENGTH, find_pii
+from langgraph.checkpoint.memory import InMemorySaver
 
 INSTRUCTIONS = """You are the Zava Employee Assistant for HR and IT questions.
 HR:
@@ -95,15 +96,22 @@ builder.add_conditional_edges("agent", tools_condition, {"tools": "tools", END: 
 builder.add_edge("tools", "agent")                  # tool ka result wapas model ko
 builder.add_edge("guard_output", END)
 
-graph = builder.compile()
+# Memory: har thread ki baat-cheet save hoti hai
+graph = builder.compile(checkpointer=InMemorySaver())
 
 
-def chat(user, question):
-    result = graph.invoke(
-        {"messages": [HumanMessage(question)], "blocked": False},
-        config={"configurable": {"user": user}, "recursion_limit": 12},  # loop ki hadd
-    )
-    for m in result["messages"]:
+def chat(user, question, session="1"):
+    # thread_id hamara code banata hai, user nahi (doosre ki chat na padh sake)
+    run_config = {
+        "configurable": {"user": user, "thread_id": f"{user}:{session}"},
+        "recursion_limit": 12,
+    }
+    # is turn se pehle kitne messages the (taaki sirf naye tool calls print ho)
+    before = len(graph.get_state(run_config).values.get("messages", []))
+
+    result = graph.invoke({"messages": [HumanMessage(question)], "blocked": False}, config=run_config)
+
+    for m in result["messages"][before:]:
         if isinstance(m, AIMessage) and m.tool_calls:
             for tc in m.tool_calls:
                 print(f"   [tool] {tc['name']}({tc['args']})")
@@ -111,18 +119,17 @@ def chat(user, question):
 
 
 if __name__ == "__main__":
-    print(graph.get_graph().draw_mermaid())   # graph ka naksha
-
-    tests = [
-        ("ravi", "How much can I expense under PerksPlus?"),
-        ("ravi", "My VPN is not connecting. What should I do?"),
-        ("ravi", "I tried all the VPN steps and it still fails. I cannot work at all. Please raise a ticket."),
-        ("ravi", "What is the status of my tickets?"),
-        ("ravi", "How many sick days do I have, and how do I set up MFA on my new phone?"),
-        ("ravi", "What health insurance plans does Zava offer?"),
-        ("ravi", "My email is ravi@gmail.com and Outlook is not syncing."),
-        ("priya", "Show me my IT tickets."),
+    conversation = [
+        # ---- Ravi, session 1: ek hi baat-cheet, 4 turn ----
+        ("ravi", "1", "My VPN is not connecting."),
+        ("ravi", "1", "I tried all those steps and it still fails. I cannot work at all."),
+        ("ravi", "1", "The error is 'Connection failed' and my gateway is Zava-India. Please raise a ticket."),
+        ("ravi", "1", "What was the ticket ID again?"),
+        # ---- Ravi, session 2: naya conversation, purana yaad nahi hona chahiye ----
+        ("ravi", "2", "What problem did I tell you about earlier?"),
+        # ---- Priya, session 1: same session number, par alag user = alag thread ----
+        ("priya", "1", "What problem did I tell you about earlier?"),
     ]
-    for user, question in tests:
-        print(f"\n[{user}] {question}")
-        print("   ->", chat(user, question))
+    for user, session, question in conversation:
+        print(f"\n[{user} | session {session}] {question}")
+        print("   ->", chat(user, question, session))
