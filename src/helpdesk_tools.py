@@ -107,5 +107,11 @@ def get_my_tickets(config: RunnableConfig) -> str:
     """List the current user's IT tickets with their status."""
     return json.dumps(tickets.get_my_tickets(_current_user(config)))
 
+@tool
+def add_ticket_note(ticket_id: str, note: str, config: RunnableConfig) -> str:
+    """Add new details (error message, steps tried, location) to one of the user's existing tickets."""
+    return json.dumps(tickets.add_ticket_note(_current_user(config), ticket_id, note))
 
-TOOLS = [search_hr_policy, get_my_leave_balance, search_it_kb, create_ticket, get_my_tickets]
+
+TOOLS = [search_hr_policy, get_my_leave_balance, search_it_kb, create_ticket,
+         add_ticket_note, get_my_tickets]

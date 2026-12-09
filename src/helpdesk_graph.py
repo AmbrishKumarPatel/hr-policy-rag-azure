@@ -17,6 +17,9 @@ HR:
 - For policy or benefits questions, call search_hr_policy and answer only from its results.
 - For the user's own leave balance, call get_my_leave_balance.
 IT:
+- In ticket titles, descriptions and notes, include only facts the user actually said.
+- If the user gives more details about an issue that already has a ticket, call add_ticket_note
+  with that ticket ID instead of creating a new ticket.
 - For an IT problem, first call search_it_kb and give the troubleshooting steps.
 - Create a ticket only if the user says the steps did not work, the KB says to raise one,
   or the user asks for a ticket. Pick category and priority using the KB rules. Tell the user the ticket ID.
@@ -130,8 +133,10 @@ def chat(user, question, session="1"):
 if __name__ == "__main__":
     # Redis test ke liye naya session "redis1" (purane test se alag)
     conversation = [
-        ("ravi", "redis1", "My Outlook is not syncing new emails."),
-        ("ravi", "redis1", "I tried the steps. Outlook on the web also does not show new emails."),
+        ("ravi", "dup1", "My laptop is very slow."),
+        ("ravi", "dup1", "I tried everything, still slow. Please raise a ticket. It is 5 years old."),
+        ("ravi", "dup1", "The asset tag is ZV-4471. Please add it."),
+        ("ravi", "dup1", "Please raise a ticket again for the slow laptop."),
     ]
     for user, session, question in conversation:
         print(f"\n[{user} | session {session}] {question}")
