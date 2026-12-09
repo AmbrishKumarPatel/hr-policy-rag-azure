@@ -11,6 +11,8 @@ import tickets
 from azure_clients import token_provider
 from it_search import search_it_kb as _search_it_kb
 from search import search as _search_hr
+from datetime import datetime, timezone
+from langgraph.types import interrupt
 
 # ---------- Server pe rakha data (model ise badal nahi sakta) ----------
 USERS = {"ravi": ["all"], "priya": ["all", "hr"]}
@@ -18,7 +20,7 @@ LEAVE = {
     "ravi": {"annual_leave_left": 12, "sick_leave_left": 5},
     "priya": {"annual_leave_left": 8, "sick_leave_left": 7},
 }
-
+IT_ADMINS = {"itadmin"}   # sirf ye log password reset approve kar sakte hai
 
 def _current_user(config: RunnableConfig) -> str:
     """User hamara code config me deta hai. Model ise dekh ya badal nahi sakta."""
@@ -101,6 +103,33 @@ def create_ticket(
     Use only when troubleshooting steps did not work, the KB says to raise a ticket, or the user asks for one."""
     return json.dumps(tickets.create_ticket(_current_user(config), category, priority, title, description))
 
+@tool
+def request_password_reset(reason: str, config: RunnableConfig) -> str:
+    """Request a password reset for the current user's OWN account.
+    It needs approval from the IT Service Desk. A password is never shown in chat."""
+    user = _current_user(config)
+
+    # ⏸ Graph yahin rukta hai jab tak IT admin faisla na de.
+    # Resume par ye function shuru se dobara chalta hai, isliye iske PEHLE koi side effect nahi.
+    decision = interrupt({"action": "password_reset", "user": user, "reason": reason[:300]})
+
+    approver = decision.get("approver")
+    if not decision.get("approved"):
+        return json.dumps({"status": "rejected", "by": approver})
+
+    # Code check: approver asli IT admin ho, aur khud apna approve na kare
+    if approver not in IT_ADMINS or approver == user:
+        print(f"   [AUDIT] password_reset user={user} REJECTED: '{approver}' is not an IT admin")
+        return json.dumps({"status": "rejected", "reason": "Approver is not authorised"})
+
+    # Asli company me yahan Entra ID / Microsoft Graph API se reset hota
+    print(f"   [AUDIT] password_reset user={user} approved_by={approver} "
+          f"at={datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC")
+    return json.dumps({
+        "status": "done",
+        "message": "Temporary password sent by SMS to the registered phone. "
+                   "It is never shown in chat. Change it at first login.",
+    })
 
 @tool
 def get_my_tickets(config: RunnableConfig) -> str:
@@ -114,4 +143,4 @@ def add_ticket_note(ticket_id: str, note: str, config: RunnableConfig) -> str:
 
 
 TOOLS = [search_hr_policy, get_my_leave_balance, search_it_kb, create_ticket,
-         add_ticket_note, get_my_tickets]
+         add_ticket_note, get_my_tickets, request_password_reset]
